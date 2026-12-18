@@ -27,7 +27,7 @@ jobs:
           APP=/home/shlok/ipl/fantasy-ipl
           TAG_NEW=${{ needs.build.outputs.tag }}
           cp docker-compose.yml "$APP/docker-compose.yml"
-          cp "$APP"
+          cd "$APP"
           PREV=$(grep '^TAG=' .env | cut -d= -f2)
           sed -i "s/^TAG=.*/TAG=$TAG_NEW/" .env
           docker compose pull && docker compose up -d
