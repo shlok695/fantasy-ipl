@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import playerTeams from '../../../../data_dump/player_teams.json';
+import playerTeams from '@/data/player-teams.json';
 import { getErrorMessage } from '@/lib/errorMessage';
 
 export const dynamic = 'force-dynamic';
