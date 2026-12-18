@@ -1,53 +1,28 @@
 const path = require("node:path");
-const sqlite3 = require("sqlite3");
+const { DatabaseSync } = require("node:sqlite");
 const { randomUUID } = require("node:crypto");
 
-function openDatabase(filePath, mode) {
-  return new Promise((resolve, reject) => {
-    const db = new sqlite3.Database(filePath, mode, (error) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve(db);
-    });
-  });
+// Uses node:sqlite (built into Node 22.5+) instead of the sqlite3 package.
+// The helpers stay async so the rest of the script is unchanged.
+function openDatabase(filePath, { readOnly = false } = {}) {
+  return Promise.resolve(new DatabaseSync(filePath, { readOnly }));
 }
 
 function all(db, query, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(query, params, (error, rows) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve(rows || []);
-    });
-  });
+  return Promise.resolve(db.prepare(query).all(...params));
 }
 
 function run(db, query, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(query, params, function onRun(error) {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve(this);
-    });
-  });
+  if (params.length === 0) {
+    db.exec(query);
+    return Promise.resolve();
+  }
+  return Promise.resolve(db.prepare(query).run(...params));
 }
 
 function close(db) {
-  return new Promise((resolve, reject) => {
-    db.close((error) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve();
-    });
-  });
+  db.close();
+  return Promise.resolve();
 }
 
 function splitConfiguredValues(value) {
@@ -106,8 +81,8 @@ async function main() {
   const sourcePath = path.resolve(process.cwd(), sourceArg);
   const targetPath = path.resolve(process.cwd(), targetArg);
 
-  const sourceDb = await openDatabase(sourcePath, sqlite3.OPEN_READONLY);
-  const targetDb = await openDatabase(targetPath, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE);
+  const sourceDb = await openDatabase(sourcePath, { readOnly: true });
+  const targetDb = await openDatabase(targetPath);
 
   try {
     const configRows = await all(

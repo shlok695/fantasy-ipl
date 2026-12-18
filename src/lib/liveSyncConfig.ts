@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import sqlite3 from "sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import { recordAdminAudit } from "@/lib/adminAudit";
 import { prisma } from "@/lib/prisma";
 
@@ -92,40 +92,19 @@ function toTimestamp(value?: string | null) {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
+// node:sqlite is built into Node 22.5+ (our image runs Node 24). It replaces the
+// sqlite3 package, which pulled node-gyp, tar and glob into the production image.
 function openSqliteDatabase(filePath: string) {
-  return new Promise<sqlite3.Database>((resolve, reject) => {
-    const db = new sqlite3.Database(filePath, sqlite3.OPEN_READONLY, (error) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve(db);
-    });
-  });
+  return Promise.resolve(new DatabaseSync(filePath, { readOnly: true }));
 }
 
-function allSqliteRows<T>(db: sqlite3.Database, query: string, params: Array<string> = []) {
-  return new Promise<T[]>((resolve, reject) => {
-    db.all(query, params, (error, rows) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve((rows as T[]) || []);
-    });
-  });
+function allSqliteRows<T>(db: DatabaseSync, query: string, params: Array<string> = []) {
+  return Promise.resolve(db.prepare(query).all(...params) as T[]);
 }
 
-function closeSqliteDatabase(db: sqlite3.Database) {
-  return new Promise<void>((resolve, reject) => {
-    db.close((error) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve();
-    });
-  });
+function closeSqliteDatabase(db: DatabaseSync) {
+  db.close();
+  return Promise.resolve();
 }
 
 async function readLegacyLiveSyncSnapshot(filePath: string) {
