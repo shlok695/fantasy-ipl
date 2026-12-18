@@ -26,7 +26,7 @@ jobs:
           set -u
           APP=/home/shlok/fantasy-ipl
           TAG_NEW=${{ needs.build.outputs.tag }}
-          cp /fantasy-ipl/docker-compose.yml "$APP/docker-compose.yml"
+          cp docker-compose.yml "$APP/docker-compose.yml"
           cp "$APP"
           PREV=$(grep '^TAG=' .env | cut -d= -f2)
           sed -i "s/^TAG=.*/TAG=$TAG_NEW/" .env
