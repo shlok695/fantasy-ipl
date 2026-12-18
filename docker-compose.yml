@@ -1,9 +1,6 @@
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: fantasy-ipl:latest
+    image: ghcr.io/shlok695/fantasy-ipl:${TAG}
     container_name: fantasy-ipl
     ports:
       - "127.0.0.1:3000:3000"
@@ -21,10 +18,7 @@ services:
     restart: unless-stopped
 
   sync-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: fantasy-ipl:latest
+    image: ghcr.io/shlok695/fantasy-ipl:${TAG}
     command: ["node", "scripts/worker.js"]
     env_file:
       - .env

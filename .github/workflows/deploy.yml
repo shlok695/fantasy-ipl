@@ -1,0 +1,44 @@
+name: build-and-deploy
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    uses: shlok695/homelab-infra/.github/workflows/build-scan-push.yml@11524381d664b6ae18cdcfadcc9c06c165a52d00
+    with:
+      image: ghcr.io/shlok695/fantasy-ipl
+      push: ${{ github.event_name == 'push' }}
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, svps]
+    concurrency: deploy-fantasy-ipl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Deploy, smoke test, roll back on failure
+        run: |
+          set -u
+          APP=/home/shlok/fantasy-ipl
+          TAG_NEW=${{ needs.build.outputs.tag }}
+          cp /fantasy-ipl/docker-compose.yml "$APP/docker-compose.yml"
+          cp "$APP"
+          PREV=$(grep '^TAG=' .env | cut -d= -f2)
+          sed -i "s/^TAG=.*/TAG=$TAG_NEW/" .env
+          docker compose pull && docker compose up -d
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/ipl/api/health \
+               && docker inspect -f '{{.Config.Image}}' fantasy-ipl | grep -q "$TAG_NEW"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Smoke test failed, rolling back to $PREV"
+          sed -i "s/^TAG=.*/TAG=$PREV/" .env
+          docker compose up -d
+          exit 1
