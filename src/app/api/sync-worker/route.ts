@@ -4,8 +4,8 @@ import { maybeAutoSyncConfiguredMatch } from "@/lib/matchSync";
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const secret = searchParams.get('secret');
+  const auth = request.headers.get('Authorization') || "";
+  const secret = auth.startsWith("Bearer ") ? auth.slice("Bearer".length) : null;
   
   if (!secret || secret !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -325,7 +325,6 @@ function buildCandidateUrls() {
 
   return paths.map((pathname) => {
     const url = new URL(pathname, BASE_URL);
-    url.searchParams.set("secret", SECRET);
     return url.toString();
   });
 }
@@ -349,7 +348,10 @@ async function runSync(runContext) {
         actualTime: startedAt,
       });
 
-      const response = await fetch(url, { method: "GET" });
+      const response = await fetch(url, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${SECRET}` },
+      });
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
