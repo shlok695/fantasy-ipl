@@ -28,3 +28,7 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+
+    networks:
+  homelab:
+    external: true
