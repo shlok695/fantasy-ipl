@@ -17,6 +17,7 @@
     "simulate:clear:dry": "node scripts/clear-simulated-test-data.js --dry-run"
   },
   "dependencies": {
+    "@aws-sdk/client-sqs": "^3.1197.0",
     "@prisma/client": "^5.22.0",
     "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
