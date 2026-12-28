@@ -52,6 +52,8 @@ const WEEKDAY_TRIGGER_TIMES = parseTriggerTimes(
 const WEEKEND_TRIGGER_TIMES = parseTriggerTimes(
   process.env.AUTO_SYNC_WORKER_WEEKEND_TRIGGER_TIMES || "08:30,09:55,12:30,14:30,16:00"
 );
+const WORKER_MODE = (process.env.WORKER_MODE || "timer").trim().toLowerCase();
+const QUEUE_URL = (process.env.IPL_SYNC_QUEUE_URL || "").trim();
 
 if (!SECRET) {
   console.error("[Worker] CRON_SECRET is required");
@@ -325,7 +327,6 @@ function buildCandidateUrls() {
 
   return paths.map((pathname) => {
     const url = new URL(pathname, BASE_URL);
-    url.searchParams.set("secret", SECRET);
     return url.toString();
   });
 }
@@ -336,9 +337,64 @@ async function runSync(runContext) {
 
   for (const url of candidateUrls) {
     try {
+      async function startQueueLoop() {
+  const { SQSClient, ReceiveMessageCommand, DeleteMessageCommand } = require("@aws-sdk/client-sqs");
+  if (!QUEUE_URL) {
+    console.error("[Worker] IPL_SYNC_QUEUE_URL is required in queue mode");
+    process.exit(1);
+  }
+  // Endpoint, region and credentials come from AWS_* environment variables.
+  const sqs = new SQSClient({});
+  let stopping = false;
+  process.on("SIGTERM", () => { stopping = true; });
+
+  while (!stopping) {
+    let messages = [];
+    try {
+      const res = await sqs.send(new ReceiveMessageCommand({
+        QueueUrl: QUEUE_URL,
+        MaxNumberOfMessages: 1,
+        WaitTimeSeconds: 20,
+      }));
+      messages = res.Messages || [];
+    } catch (error) {
+      console.error({ event: "sync_worker_receive_failed", source: "worker",
+        error: error instanceof Error ? error.message : String(error), actualTime: new Date().toISOString() });
+      await sleep(5_000);
+      continue;
+    }
+
+    for (const message of messages) {
+      let reason = "sqs";
+      try { reason = JSON.parse(message.Body || "{}").reason || reason; } catch {}
+
+      const quota = reserveDailyRequestSlot(new Date());
+      if (!quota.allowed) {
+        console.log({ event: "sync_worker_daily_limit_reached", source: "worker",
+          messageId: message.MessageId, reason, actualTime: new Date().toISOString() });
+        await sqs.send(new DeleteMessageCommand({ QueueUrl: QUEUE_URL, ReceiptHandle: message.ReceiptHandle }));
+        continue;
+      }
+
+      const ok = await runSync({
+        triggerLabel: reason,
+        triggerAt: new Date().toISOString(),
+        quotaDayKey: quota.state.dayKey,
+        quotaUsed: quota.state.used,
+      });
+
+      if (ok) {
+        await sqs.send(new DeleteMessageCommand({ QueueUrl: QUEUE_URL, ReceiptHandle: message.ReceiptHandle }));
+      }
+      // Not deleted on failure: SQS re-delivers after the visibility timeout,
+      // and after 3 failed receives the queue moves it to ipl-sync-dlq.
+    }
+  }
+}
       console.log({
         event: "sync_worker_request_started",
         source: "worker",
+        workerMode: WORKER_MODE,
         url,
         triggerTimeZone: WORKER_TIME_ZONE,
         triggerLabel: runContext.triggerLabel,
@@ -349,7 +405,10 @@ async function runSync(runContext) {
         actualTime: startedAt,
       });
 
-      const response = await fetch(url, { method: "GET" });
+      const response = await fetch(url, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${SECRET}` },
+      });
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
@@ -477,4 +536,4 @@ console.log({
   actualTime: new Date().toISOString(),
 });
 
-void startWorkerLoop();
+void (WORKER_MODE === "queue" ? startQueueLoop() : startWorkerLoop());
