@@ -25,10 +25,11 @@ services:
     environment:
       INTERNAL_APP_URL: http://app:3000
       NEXT_PUBLIC_BASE_PATH: /ipl
+    networks: [default, homelab]
     depends_on:
       - app
     restart: unless-stopped
 
-    networks:
-  homelab:
-    external: true
+networks:
+    homelab:
+      external: true
